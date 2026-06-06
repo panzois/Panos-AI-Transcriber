@@ -31,7 +31,7 @@ python3 -m PyInstaller --noconfirm --clean --windowed \
   --add-binary "$FFPROBE:." \
   --collect-data whisper \
   --hidden-import whisper \
-  ./app/gui_app.py
+  ./app/main.py
 
 APP="dist/Panos AI Transcriber.app"
 

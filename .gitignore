@@ -27,9 +27,7 @@ dist/
 *.app
 *.dmg
 
-# If you VERSION your .spec file,
-# comment out next line
-# *.spec
+*.spec
 
 # =========================
 # Whisper / Outputs

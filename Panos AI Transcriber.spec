@@ -6,7 +6,7 @@ datas += collect_data_files('whisper')
 
 
 a = Analysis(
-    ['app/gui_app.py'],
+    ['app/main.py'],
     pathex=[],
     binaries=[('/opt/homebrew/Cellar/ffmpeg/8.0.1_4/bin/ffmpeg', '.'), ('/opt/homebrew/Cellar/ffmpeg/8.0.1_4/bin/ffprobe', '.')],
     datas=datas,

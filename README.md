@@ -110,6 +110,33 @@ No Python installation is required for end users.
 
 ---
 
+## Development Setup
+
+Run from source (macOS / Linux / Windows):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+brew install ffmpeg                # macOS only, if not already installed
+python -m app.main
+```
+
+Run tests:
+
+```bash
+pytest -q
+ruff check app tests
+```
+
+Build macOS app locally:
+
+```bash
+./scripts/build_macos.sh
+```
+
+---
+
 ## 🛠 Tech Stack
 
 - Python 3.11  

@@ -1,0 +1,67 @@
+name: macOS Release Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          brew install ffmpeg
+
+      - name: Build (PyInstaller)
+        run: |
+          FFMPEG="$(which ffmpeg)"
+          FFPROBE="$(which ffprobe)"
+          python -m PyInstaller --noconfirm --clean --windowed \
+            --name "Panos AI Transcriber" \
+            --icon "./assets/panos_whisper_logo_last.icns" \
+            --add-data "./assets:assets" \
+            --add-binary "$FFMPEG:." \
+            --add-binary "$FFPROBE:." \
+            --collect-data whisper \
+            --hidden-import whisper \
+            ./app/main.py
+
+      - name: Verify dist contents
+        run: |
+          APP="dist/Panos AI Transcriber.app"
+          test -d "$APP"
+          test -f "$APP/Contents/Resources/whisper/assets/mel_filters.npz"
+
+      - name: Zip build output
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "dist/Panos AI Transcriber.app" \
+            "Panos-AI-Transcriber-macOS.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Panos-AI-Transcriber-macOS
+          path: Panos-AI-Transcriber-macOS.zip
+
+      - name: Create GitHub Release + upload asset
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Panos-AI-Transcriber-macOS.zip

@@ -26,65 +26,52 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+          pip install -r requirements-dev.txt
 
       - name: Build (PyInstaller)
         shell: cmd
         run: |
           pyinstaller --noconfirm --clean --windowed ^
-            --name "Panos-AI-Transcriber" ^
+            --name "Panos AI Transcriber" ^
             --icon ".\assets\panos_whisper_logo_last.ico" ^
             --add-data ".\assets;assets" ^
-            --collect-all whisper ^
-            .\app\gui_app.py
+            --collect-data whisper ^
+            --hidden-import whisper ^
+            .\app\main.py
 
       - name: Download ffmpeg (Windows)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
           Invoke-WebRequest -Uri $url -OutFile "ffmpeg.zip"
-
           Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_extracted" -Force
-
           $ffdir = Get-ChildItem -Path "ffmpeg_extracted" -Directory |
             Where-Object { Test-Path "$($_.FullName)\bin\ffmpeg.exe" } |
             Select-Object -First 1
-
-          if (-not $ffdir) {
-            throw "Could not locate ffmpeg bin folder in extracted archive."
-          }
-
-          $dest = "dist\Panos-AI-Transcriber"
-          if (-not (Test-Path $dest)) { 
-            throw "Expected dist folder not found: $dest" 
-          }
-
+          if (-not $ffdir) { throw "Could not locate ffmpeg bin folder." }
+          $dest = "dist\Panos AI Transcriber"
+          if (-not (Test-Path $dest)) { throw "Expected dist folder not found: $dest" }
           Copy-Item "$($ffdir.FullName)\bin\ffmpeg.exe"  "$dest\" -Force
           Copy-Item "$($ffdir.FullName)\bin\ffprobe.exe" "$dest\" -Force
 
       - name: Verify dist contents
         shell: pwsh
         run: |
-          $dest = "dist\Panos-AI-Transcriber"
-          Write-Host "Listing $dest"
-          Get-ChildItem $dest | Select-Object Name, Length
-
-          if (-not (Test-Path "$dest\ffmpeg.exe"))  { throw "ffmpeg.exe missing in dist folder" }
-          if (-not (Test-Path "$dest\ffprobe.exe")) { throw "ffprobe.exe missing in dist folder" }
+          $dest = "dist\Panos AI Transcriber"
+          if (-not (Test-Path "$dest\ffmpeg.exe"))  { throw "ffmpeg.exe missing" }
+          if (-not (Test-Path "$dest\ffprobe.exe")) { throw "ffprobe.exe missing" }
 
       - name: Smoke test ffprobe
         shell: pwsh
         run: |
-          & "dist\Panos-AI-Transcriber\ffprobe.exe" -version
+          & "dist\Panos AI Transcriber\ffprobe.exe" -version
 
       - name: Zip build output
         shell: pwsh
         run: |
           Compress-Archive `
-            -Path "dist\Panos-AI-Transcriber\*" `
+            -Path "dist\Panos AI Transcriber\*" `
             -DestinationPath "Panos-AI-Transcriber-Windows.zip" `
             -Force
 
