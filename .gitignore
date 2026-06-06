@@ -34,7 +34,12 @@ dist/
 # =========================
 _chunks/
 WhisperOutputs/
+# Ignore transcription outputs, but keep requirements*.txt in the repo.
+WhisperOutputs/**
 *.txt
+!requirements.txt
+!requirements-dev.txt
+!requirements-build.txt
 
 # =========================
 # Logs
