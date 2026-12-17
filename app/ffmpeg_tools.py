@@ -106,7 +106,13 @@ def ensure_ffmpeg_on_path() -> bool:
 
 
 def run_capture(cmd: list[str]) -> tuple[int, str]:
-    proc = subprocess.run(\n        cmd,\n        check=False,\n        stdout=subprocess.PIPE,\n        stderr=subprocess.STDOUT,\n        text=True,\n    )
+    proc = subprocess.run(
+        cmd,
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
     return proc.returncode, proc.stdout
 
 
