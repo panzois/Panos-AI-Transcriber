@@ -222,7 +222,8 @@ class MainWindow(QMainWindow):
 
     def cancel_job(self):
         if self.worker:
-            self.append_log("Cancelling…")
+            self.append_log("Cancellation requested. The current model step may need to finish first.")
+            self.set_status_text("Cancelling…")
             self.worker.request_cancel()
 
     def start_job(self):
