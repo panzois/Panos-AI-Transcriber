@@ -1,195 +1,124 @@
 # Panos AI Transcriber
 
-AI-powered local transcription system with cross-platform production builds.
+Local AI transcription desktop application for macOS and Windows.
 
 **Developed by Panagiotis Zois**  
-*MSc in Information & Communication Technology*  
-**Focus Areas:** AI Integration • Business Process Automation • Systems Architecture • ERP-Oriented Thinking
-
----
+MSc in Information & Communication Technology
 
 ## Overview
 
-Panos AI Transcriber is a fully local AI transcription desktop application designed to demonstrate how artificial intelligence can be integrated into structured, production-oriented workflows.
+Panos AI Transcriber turns audio and video files into text or SRT subtitles by running OpenAI Whisper on the user's computer. It is a portfolio project focused on applied AI integration, background job processing, operational reliability, and cross-platform desktop packaging.
 
-The project goes beyond a simple Whisper wrapper.  
-It implements:
+The application is intended for recordings such as interviews, meetings, research notes, and other workflows where local processing is preferable to uploading media to a transcription API.
 
-- Deterministic build pipelines  
-- Cross-platform distribution  
-- Chunk-based processing orchestration  
-- Long-running job monitoring  
-- Enterprise-style execution control  
+## Core capabilities
 
-**Latest Production Release:** `v1.1.0` (Cross-Platform)  
-Available for **macOS** and **Windows (x64)**.
+- Local speech-to-text inference with OpenAI Whisper
+- Audio and video input through file selection or drag and drop
+- Automatic language detection or manual language selection
+- Chunk-based processing for long recordings
+- Background processing with progress and ETA updates
+- Cancellation and job-state feedback
+- Plain text and SRT subtitle export
+- Standalone macOS and Windows builds
 
----
+## Privacy model
 
-## 🎯 Project Purpose
+Audio processing and transcription run locally. The application does not upload media or transcripts to an external transcription API.
 
-This project was designed as a portfolio-grade demonstration of:
+The selected Whisper model may need to be downloaded the first time it is used. After the model is available in the local Whisper cache, transcription can run offline.
 
-- AI model integration into operational workflows  
-- Process orchestration & job lifecycle management  
-- Desktop system engineering  
-- Reproducible build pipelines  
-- Cross-platform packaging discipline  
+During a job, temporary audio chunks are stored in a private job directory inside the selected output folder. The directory is removed after completion, cancellation, or error. Final TXT and SRT files are written only after transcription completes successfully.
 
-It reflects how AI tools can be embedded inside real business environments rather than used as standalone scripts.
+## Architecture
 
----
+```mermaid
+flowchart TD
+    UI[PySide6 interface] --> Worker[Background transcription worker]
+    Worker --> Media[FFmpeg and FFprobe]
+    Worker --> Whisper[Local Whisper model]
+    Worker --> Stage[Private temporary job directory]
+    Stage --> Output[TXT and SRT outputs]
+```
 
-## 🚀 Core Capabilities
+The codebase separates five responsibilities:
 
-- Fully local speech-to-text processing (no cloud dependency)  
-- Automatic audio chunking for large files  
-- Real-time progress monitoring  
-- Estimated time calculation (ETA logic)  
-- Cancellation & lifecycle control  
-- Cross-platform standalone builds (macOS / Windows x64)  
+1. **User interface** — file selection, settings, progress, and job controls.
+2. **Job orchestration** — chunk scheduling, ETA calculation, cancellation, and lifecycle handling.
+3. **AI integration** — model loading, language detection, and transcription.
+4. **Media processing** — FFmpeg discovery, duration reading, and audio segmentation.
+5. **Output handling** — staged writes followed by publication of completed TXT and SRT files.
 
----
+## Technology stack
 
-## 🧠 Architecture Overview
+- Python 3.11
+- PySide6
+- OpenAI Whisper
+- FFmpeg and FFprobe
+- PyInstaller
+- pytest and Ruff
+- GitHub Actions
 
-The system follows a layered architecture:
+## Release status
 
-### 1️⃣ GUI Layer
-- PySide6 desktop interface  
-- User interaction control  
-- Job state visibility  
+The latest packaged release is **v1.1.0**, with standalone builds for macOS and Windows x64. The `main` branch also contains post-release improvements, including the modular application structure, automatic language detection, SRT export, tests, and CI.
 
-### 2️⃣ Processing Layer
-- Whisper Python API integration  
-- FFmpeg-based segmentation  
-- Time-based performance estimation  
-- Controlled execution environment  
+Download packaged builds from [GitHub Releases](https://github.com/panzois/Panos-AI-Transcriber/releases).
 
-### 3️⃣ Orchestration Layer
-- Chunk scheduling  
-- Job lifecycle management  
-- Error handling & safe termination  
-- Deterministic execution flow  
-
-This structure mirrors real-world enterprise patterns such as:
-
-- Batch processing systems  
-- Orchestration engines  
-- Workflow automation pipelines  
-- Long-running background task monitoring  
-
----
-
-## ⚙️ Technical Design Decisions
-
-- Whisper invoked via Python API (not CLI subprocess)  
-- CPU-first execution model  
-- Fully local execution (no external API calls)  
-- Bundled `ffmpeg` / `ffprobe` binaries  
-- Deterministic macOS build script  
-- Windows CI-based reproducible build pipeline  
-- Semantic versioning for releases  
-
----
-
-## 📦 Production Builds
-
-Versioned cross-platform builds are available under **Releases**.
-
-Current stable release:
-
-**Panos AI Transcriber – v1.1.0**
-
-Included assets:
-
-- macOS standalone application  
-- Windows standalone application (x64)  
-
-No Python installation is required for end users.
-
----
-
-## Development Setup
-
-Run from source (macOS / Linux / Windows):
+## Development setup
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-brew install ffmpeg                # macOS only, if not already installed
 python -m app.main
 ```
 
-Run tests:
+FFmpeg must be available on the development machine. Packaged releases bundle the required FFmpeg and FFprobe binaries.
+
+Run the quality checks:
 
 ```bash
-pytest -q
 ruff check app tests
+pytest -q
 ```
 
-Build macOS app locally:
+Build the macOS application locally:
 
 ```bash
 ./scripts/build_macos.sh
 ```
 
----
+Windows and macOS release workflows are stored under `.github/workflows`.
 
-## 🛠 Tech Stack
+## Hardware and performance
 
-- Python 3.11  
-- PySide6 (Qt GUI framework)  
-- OpenAI Whisper  
-- FFmpeg  
-- PyInstaller  
-- GitHub Actions (Windows CI pipeline)  
+Transcription speed depends on the selected Whisper model and the available CPU, GPU, and memory. Smaller models are faster and require fewer resources; larger models may improve accuracy but can be impractical on older hardware.
 
----
+The application follows a CPU-compatible execution path so it can run on systems without a supported GPU. Performance benchmarking across hardware tiers is planned for a future release.
 
-## 📊 Performance Notes
+## Current limitations
 
-Performance scales with hardware capability.
+- Cancellation is immediate during FFmpeg processing but may need to wait for the current Whisper inference step to finish.
+- Whisper model files are downloaded separately and are not included in the application package.
+- macOS and Windows packages are not currently code-signed or notarized.
+- The application processes one media file per job.
+- Speaker diarization is not included.
 
-Tested successfully on:
+## Roadmap
 
-- Apple Silicon macOS  
-- Legacy Intel i5 (4th Gen) systems (CPU-only execution)  
+- Release the current `main` improvements as v1.2.0
+- Add repeatable hardware and model benchmarks
+- Expand orchestration and cleanup test coverage
+- Add multi-file batch processing
+- Add a short visual product demo
 
-This demonstrates portability across hardware tiers and predictable scaling behavior.
+## Business and learning value
 
----
+This project demonstrates how an AI model can be embedded in a complete operational workflow rather than used as an isolated script. It combines local data processing, long-running job visibility, failure handling, desktop delivery, and cross-platform packaging.
 
-## 💼 Business & Systems Perspective
+The project is also a learning platform for understanding Python application structure, AI model integration, testing, build automation, and the trade-offs between privacy, performance, and usability.
 
-This project demonstrates competencies aligned with:
-
-- Business Process Automation  
-- AI-enabled workflow integration  
-- System lifecycle management  
-- Enterprise-style orchestration design  
-- Operational tooling development  
-- Cross-platform deployment discipline  
-
-It reflects the intersection of:
-
-**AI + Systems Engineering + Automation + Business Workflow Design**
-
----
-
-## 🔮 Roadmap / Future Enhancements
-
-- Multi-file batch processing  
-- Structured output formats (JSON / CSV)  
-- ERP / CRM integration hooks  
-- API-based version  
-- Performance benchmarking module  
-- Model selection options  
-- Linux build pipeline  
-
----
-
-## 📄 License
+## License
 
 MIT License
