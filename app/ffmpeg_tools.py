@@ -106,15 +106,24 @@ def ensure_ffmpeg_on_path() -> bool:
 
 
 def run_capture(cmd: list[str]) -> tuple[int, str]:
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.run(
+        cmd,
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
     return proc.returncode, proc.stdout
 
 
-def run_stream(cmd, on_line=None, cancel_check=None):
-    """Run a command and stream stdout line-by-line."""
+def run_stream(cmd, on_line=None, cancel_check=None, on_started=None):
+    """Run a command, expose its process immediately, and stream output lines."""
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
     )
+    if on_started:
+        on_started(proc)
+
     full: list[str] = []
     last_lines: list[str] = []
     try:

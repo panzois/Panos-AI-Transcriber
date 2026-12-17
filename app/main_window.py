@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSettings, QTimer, QUrl
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -222,7 +222,8 @@ class MainWindow(QMainWindow):
 
     def cancel_job(self):
         if self.worker:
-            self.append_log("Cancelling…")
+            self.append_log("Cancellation requested. The current model step may need to finish first.")
+            self.set_status_text("Cancelling…")
             self.worker.request_cancel()
 
     def start_job(self):
