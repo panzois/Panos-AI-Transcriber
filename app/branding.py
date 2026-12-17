@@ -34,7 +34,7 @@ def _set_windows_app_user_model_id() -> None:
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
-    except Exception as exc:
+    except (AttributeError, OSError) as exc:
         logger.debug("Could not set Windows AppUserModelID: %s", exc)
 
 
