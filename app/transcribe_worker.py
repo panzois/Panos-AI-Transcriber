@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -63,6 +64,10 @@ class TranscribeWorker(QThread):
     def is_cancelled(self) -> bool:
         return self._cancel
 
+    def _raise_if_cancelled(self) -> None:
+        if self.is_cancelled():
+            raise KeyboardInterrupt("Cancelled")
+
     def get_duration_seconds(self) -> float:
         ffprobe = get_tool("ffprobe")
         rc, out = run_capture([
@@ -88,10 +93,16 @@ class TranscribeWorker(QThread):
             out_pattern,
         ]
         self.status.emit("Splitting audio into chunks…")
-        rc, out, proc, last = run_stream(cmd, cancel_check=self.is_cancelled)
-        self._proc = proc
-        if self.is_cancelled():
-            raise KeyboardInterrupt("Cancelled")
+        try:
+            rc, out, _, last = run_stream(
+                cmd,
+                cancel_check=self.is_cancelled,
+                on_started=lambda proc: setattr(self, "_proc", proc),
+            )
+        finally:
+            self._proc = None
+
+        self._raise_if_cancelled()
         if rc != 0:
             msg = "\n".join(last[-10:]) if last else out
             raise RuntimeError(f"ffmpeg failed.\n{msg}")
@@ -106,38 +117,69 @@ class TranscribeWorker(QThread):
             return f"ETA: {h:02d}:{m:02d}:{s:02d}"
         return f"ETA: {m:02d}:{s:02d}"
 
-    def _write_outputs(self, stem: str, text: str, segments: list[dict]) -> None:
-        write_txt = self.export_format in ("txt", "both")
-        write_srt = self.export_format in ("srt", "both")
+    def _requested_extensions(self) -> tuple[str, ...]:
+        if self.export_format == "both":
+            return (".txt", ".srt")
+        if self.export_format == "srt":
+            return (".srt",)
+        return (".txt",)
 
-        if write_txt:
-            out_txt = self.out_dir / f"{stem}.txt"
-            out_txt.write_text(text + "\n", encoding="utf-8")
+    def _stage_outputs(
+        self,
+        job_dir: Path,
+        stem: str,
+        text: str,
+        segments: list[dict],
+    ) -> list[tuple[Path, Path]]:
+        """Write outputs in a private job directory before publishing them."""
+        staged: list[tuple[Path, Path]] = []
+        for extension in self._requested_extensions():
+            staged_path = job_dir / f"{stem}{extension}"
+            final_path = self.out_dir / f"{stem}{extension}"
+            if extension == ".txt":
+                staged_path.write_text(text + "\n", encoding="utf-8")
+            else:
+                staged_path.write_text(segments_to_srt(segments), encoding="utf-8")
+            staged.append((staged_path, final_path))
+        return staged
 
-        if write_srt:
-            out_srt = self.out_dir / f"{stem}.srt"
-            out_srt.write_text(segments_to_srt(segments), encoding="utf-8")
+    def _publish_outputs(self, stem: str, staged: list[tuple[Path, Path]]) -> None:
+        """Replace final outputs only after the transcription completed successfully."""
+        for staged_path, _ in staged:
+            if not staged_path.exists():
+                raise FileNotFoundError(f"Staged output missing: {staged_path.name}")
 
-    def _cleanup_chunks(self, chunks_dir: Path) -> None:
-        if chunks_dir.exists():
-            shutil.rmtree(chunks_dir, ignore_errors=True)
+        for staged_path, final_path in staged:
+            staged_path.replace(final_path)
+
+        requested = set(self._requested_extensions())
+        for extension in (".txt", ".srt"):
+            if extension not in requested:
+                stale_output = self.out_dir / f"{stem}{extension}"
+                if stale_output.exists():
+                    stale_output.unlink()
+
+    @staticmethod
+    def _cleanup_job_dir(job_dir: Path | None) -> None:
+        if job_dir and job_dir.exists():
+            shutil.rmtree(job_dir, ignore_errors=True)
 
     def run(self):
+        job_dir: Path | None = None
         try:
             ensure_ffmpeg_on_path()
             self.out_dir.mkdir(parents=True, exist_ok=True)
+            job_dir = Path(tempfile.mkdtemp(prefix=".panos-transcriber-", dir=self.out_dir))
 
             in_stem = Path(self.input_file).stem
-            for ext in (".txt", ".srt"):
-                existing = self.out_dir / f"{in_stem}{ext}"
-                if existing.exists():
-                    existing.unlink()
 
             self.status.emit("Loading model…")
             model = load_whisper_model(self.model_name)
+            self._raise_if_cancelled()
 
             self.status.emit("Reading duration…")
             total_sec = self.get_duration_seconds()
+            self._raise_if_cancelled()
 
             if self.language:
                 effective_language = self.language
@@ -145,6 +187,7 @@ class TranscribeWorker(QThread):
             else:
                 self.status.emit("Detecting language…")
                 effective_language = detect_spoken_language(model, self.input_file)
+                self._raise_if_cancelled()
                 self.log.emit(
                     f"Language: {language_label(effective_language)} (auto-detected from audio)"
                 )
@@ -153,11 +196,17 @@ class TranscribeWorker(QThread):
                 self.overall.emit(0)
                 self.eta.emit("ETA: estimating…")
                 self.status.emit("Transcribing…")
-                if self.is_cancelled():
-                    raise KeyboardInterrupt("Cancelled")
+                self._raise_if_cancelled()
 
                 result = transcribe(model, self.input_file, effective_language)
-                self._write_outputs(in_stem, extract_text(result), extract_segments(result))
+                self._raise_if_cancelled()
+                staged = self._stage_outputs(
+                    job_dir,
+                    in_stem,
+                    extract_text(result),
+                    extract_segments(result),
+                )
+                self._publish_outputs(in_stem, staged)
                 self.overall.emit(100)
                 self.eta.emit("ETA: 00:00")
                 self.done.emit(str(self.out_dir))
@@ -167,18 +216,19 @@ class TranscribeWorker(QThread):
             planned = max(1, math.ceil(total_sec / chunk_sec))
             self.log.emit(f"Splitting into ~{chunk_sec // 60} min chunks (~{planned} chunks)…")
 
-            chunks_dir = self.out_dir / "_chunks"
+            chunks_dir = job_dir / "chunks"
             self.split_to_chunks(chunks_dir)
             chunks = sorted(chunks_dir.glob("chunk_*.mp3"))
-            total_chunks = max(1, len(chunks))
+            if not chunks:
+                raise RuntimeError("FFmpeg did not create any audio chunks.")
+            total_chunks = len(chunks)
 
             all_text_parts: list[str] = []
             all_segments: list[dict] = []
             start_all = time.time()
 
             for i, chunk in enumerate(chunks, start=1):
-                if self.is_cancelled():
-                    raise KeyboardInterrupt("Cancelled")
+                self._raise_if_cancelled()
 
                 audio_done_before = (i - 1) * chunk_sec
                 processed_audio = min(total_sec, i * chunk_sec)
@@ -190,6 +240,7 @@ class TranscribeWorker(QThread):
                 self.eta.emit("ETA: estimating…")
 
                 result = transcribe(model, str(chunk), effective_language)
+                self._raise_if_cancelled()
                 text = extract_text(result)
                 if text:
                     all_text_parts.append(text)
@@ -209,8 +260,8 @@ class TranscribeWorker(QThread):
                 self.eta.emit(self.fmt_eta(remaining / max(1e-6, speed)))
 
             combined_text = "\n".join(all_text_parts)
-            self._write_outputs(in_stem, combined_text, all_segments)
-            self._cleanup_chunks(chunks_dir)
+            staged = self._stage_outputs(job_dir, in_stem, combined_text, all_segments)
+            self._publish_outputs(in_stem, staged)
 
             self.overall.emit(100)
             self.eta.emit("ETA: 00:00")
@@ -221,3 +272,6 @@ class TranscribeWorker(QThread):
         except Exception as exc:
             logger.exception("Transcription failed")
             self.error.emit(str(exc))
+        finally:
+            self._proc = None
+            self._cleanup_job_dir(job_dir)
